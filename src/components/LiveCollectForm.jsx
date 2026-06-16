@@ -22,6 +22,7 @@ import { SkeletonRows } from './SkeletonRows.jsx';
 import { IgCountFields } from './IgCountFields.jsx';
 import { useStickyBar, useToast } from '../hooks/useToast.jsx';
 import { buildIgCompareHint } from '../lib/igCountHint.js';
+import { WatcherPanel } from './WatcherPanel.jsx';
 
 const LOGIN_POLL_MS = 2000;
 const LOGIN_POLL_MAX_MS = 3 * 60 * 1000;
@@ -536,6 +537,15 @@ const LiveCollectForm = ({
         <InlineBanner variant="error" message={formError} className="mb-4" onDismiss={() => setFormError(null)} />
       )}
       <WorkflowTimeline steps={steps} />
+
+      <div className="mt-6">
+        <WatcherPanel
+          loggedIn={Boolean(health?.loggedIn)}
+          disabled={disabled || isBusy}
+          onLoadingChange={onLoadingChange}
+          onWatcherResults={(data) => onSubmit(data)}
+        />
+      </div>
 
       <details className="mt-6 group">
         <summary className="details-summary cursor-pointer text-sm font-medium text-foreground hover:text-primary list-none flex items-center gap-2">

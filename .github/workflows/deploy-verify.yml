@@ -2,6 +2,15 @@ name: Deploy Verify API
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Run Cloud Run deploy (requires GCP secrets)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
   push:
     branches: [main, master]
     paths:
@@ -9,19 +18,61 @@ on:
       - 'Dockerfile.verify'
       - '.github/workflows/deploy-verify.yml'
 
+env:
+  IMAGE_NAME: igchecker-verify
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
+
       - run: npm ci
+
       - name: Build verify image
-        run: docker build -f Dockerfile.verify -t igchecker-verify .
-      - name: Deploy note
+        run: docker build -f Dockerfile.verify -t ${{ env.IMAGE_NAME }} .
+
+      - name: Verify image health (local)
         run: |
-          echo "Push igchecker-verify to Cloud Run or Fly.io — see DEPLOY_VERIFY.md"
-          echo "Set VITE_VERIFY_API_URL in Pages deploy workflow after deploy"
+          docker run -d --name verify-test -p 18080:8080 \
+            -e VERIFY_MOCK=1 \
+            -e CORS_ORIGINS=https://jaydenstab.github.io \
+            ${{ env.IMAGE_NAME }}
+          npx wait-on http://localhost:18080/health -t 15000
+          curl -sf http://localhost:18080/health
+          docker stop verify-test
+
+  deploy-cloud-run:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy igchecker-verify \
+            --source . \
+            --dockerfile Dockerfile.verify \
+            --region "${{ secrets.GCP_REGION || 'us-central1' }}" \
+            --allow-unauthenticated \
+            --set-env-vars "CORS_ORIGINS=https://jaydenstab.github.io,VERIFY_RATE_LIMIT_DAILY=2000"
+
+      - name: Post-deploy note
+        run: |
+          echo "Set repository secret VITE_VERIFY_API_URL to:"
+          echo "  https://<service-url>/verify-usernames"
+          echo "Pages deploy workflow will pick it up on the next build."

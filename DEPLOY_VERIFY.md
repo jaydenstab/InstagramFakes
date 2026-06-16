@@ -16,6 +16,46 @@ Live collect and the unfollow watcher are **out of scope** for this deploy path.
 
 ---
 
+## GitHub Pages deploy
+
+The [Deploy GitHub Pages](.github/workflows/deploy-pages.yml) workflow builds on push to `main` and deploys `build/`.
+
+Set repository secret (optional, enables count alignment on HTTPS Pages):
+
+```
+VITE_VERIFY_API_URL=https://your-verify-service.run.app/verify-usernames
+```
+
+Without this secret, Pages users see export-only counts when verify is unreachable.
+
+After deploying the verify API (below), add the secret and re-run the Pages workflow.
+
+---
+
+## Cloud Run deploy (verify API)
+
+Use workflow dispatch on [Deploy Verify API](.github/workflows/deploy-verify.yml) with **deploy=true** after configuring secrets:
+
+| Secret | Purpose |
+|--------|---------|
+| `GCP_SA_KEY` | Google Cloud service account JSON |
+| `GCP_REGION` | Optional, default `us-central1` |
+
+Or deploy manually:
+
+```bash
+gcloud run deploy igchecker-verify \
+  --source . \
+  --dockerfile Dockerfile.verify \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --set-env-vars CORS_ORIGINS=https://jaydenstab.github.io,VERIFY_RATE_LIMIT_DAILY=2000
+```
+
+Then set `VITE_VERIFY_API_URL` to `https://<service-url>/verify-usernames` in repository secrets for Pages builds.
+
+---
+
 ## Build and run locally
 
 ```bash

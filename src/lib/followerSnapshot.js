@@ -1,6 +1,8 @@
 import { diffFollowerSnapshot } from './usernameDiff.js';
 import { normUsername } from './usernameNorm.js';
 import { saveSnapshotToDb, loadSnapshotFromDb, clearSnapshotDb } from './resultSessionDb.js';
+import { readSnapshotFromFs, writeSnapshotToFs } from './tauriSnapshot.js';
+import { isTauriApp } from './tauriBridge.js';
 
 export const UNFOLLOW_TRACKING_KEY = 'igchecker_unfollow_tracking';
 export const SNAPSHOT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
@@ -50,6 +52,9 @@ export async function saveFollowerSnapshot(followers, sourceMeta = {}) {
     collectedAt: sourceMeta.collectedAt || null,
   };
   await saveSnapshotToDb(snapshot);
+  if (await isTauriApp()) {
+    await writeSnapshotToFs(snapshot);
+  }
   return snapshot;
 }
 
@@ -57,6 +62,17 @@ export async function saveFollowerSnapshot(followers, sourceMeta = {}) {
  * @returns {Promise<object|null>}
  */
 export async function loadFollowerSnapshot() {
+  if (await isTauriApp()) {
+    const fsRow = await readSnapshotFromFs();
+    if (fsRow?.followers?.length && fsRow.savedAt) {
+      if (Date.now() - new Date(fsRow.savedAt).getTime() > SNAPSHOT_TTL_MS) {
+        await clearSnapshotDb();
+        return null;
+      }
+      return fsRow;
+    }
+  }
+
   const row = await loadSnapshotFromDb();
   if (!row?.followers?.length || !row.savedAt) return null;
   if (Date.now() - new Date(row.savedAt).getTime() > SNAPSHOT_TTL_MS) {

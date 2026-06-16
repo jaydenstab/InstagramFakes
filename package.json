@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:local": "vite build --base=/",
+    "build:desktop": "VITE_ENABLE_LIVE_COLLECT=1 vite build --base=/",
     "preview": "vite preview",
     "lint": "eslint src server --ext .js,.jsx",
     "predeploy": "npm run build",
@@ -61,7 +62,9 @@
     "jsdom": "^29.0.2",
     "postcss": "^8.5.10",
     "vite": "^8.0.10",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.5",
+    "@tauri-apps/api": "^2.4.0",
+    "@tauri-apps/cli": "^2.4.0"
   },
   "eslintConfig": {
     "extends": [

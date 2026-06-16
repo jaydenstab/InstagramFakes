@@ -7,11 +7,12 @@
     "frontendDist": "../build",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build:local"
+    "beforeBuildCommand": "npm run build:desktop"
   },
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Instagram Checker",
         "width": 1100,
         "height": 800,
@@ -23,7 +24,7 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "targets": "all"
   }
 }

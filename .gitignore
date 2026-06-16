@@ -12,3 +12,7 @@ Testing/
 
 # Internal planning doc (local only — not published to public repo)
 ROADMAP.md
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/

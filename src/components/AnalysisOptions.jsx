@@ -13,6 +13,10 @@ import { SORT_OPTIONS } from '../lib/sortOptions.js';
 import { probeVerifyServer } from '../lib/verifyInactive.js';
 import { InlineBanner } from './InlineBanner.jsx';
 import { IgCountFields } from './IgCountFields.jsx';
+import {
+  isUnfollowTrackingEnabled,
+  setUnfollowTrackingEnabled,
+} from '../lib/followerSnapshot.js';
 
 export function AnalysisOptions({
   sort,
@@ -34,8 +38,10 @@ export function AnalysisOptions({
   showVerifyMode = true,
   verifyProfiles,
   onVerifyProfilesChange,
+  showUnfollowTracking = true,
 }) {
   const [verifyProbe, setVerifyProbe] = useState(null);
+  const [unfollowTracking, setUnfollowTracking] = useState(isUnfollowTrackingEnabled);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +115,29 @@ export function AnalysisOptions({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {showUnfollowTracking && (
+        <div className="mb-6 rounded-xl border border-border bg-secondary/30 p-4">
+          <label className="flex items-start gap-2 text-sm text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={unfollowTracking}
+              onChange={(e) => {
+                const enabled = e.target.checked;
+                setUnfollowTrackingEnabled(enabled);
+                setUnfollowTracking(enabled);
+              }}
+              className="mt-0.5"
+            />
+            <span>
+              Track unfollows between checks
+              <span className="block text-xs text-secondary mt-1">
+                Saves a local follower baseline to show who unfollowed since your last run.
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
 
       {showVerifyMode ? (
         <div className="rounded-xl border border-border bg-secondary/50 p-4 space-y-4">
