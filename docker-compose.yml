@@ -1,0 +1,29 @@
+services:
+  verify:
+    build:
+      context: .
+      dockerfile: Dockerfile.verify
+    environment:
+      PORT: 8080
+      VERIFY_MOCK: ${VERIFY_MOCK:-0}
+      CORS_ORIGINS: http://localhost,http://127.0.0.1
+      VERIFY_RATE_LIMIT_DAILY: 5000
+    volumes:
+      - verify-cache:/app/server/.cache
+    ports:
+      - "3001:8080"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_VERIFY_API_URL: /verify-usernames
+        VITE_ENABLE_LIVE_COLLECT: "0"
+    ports:
+      - "5173:80"
+    depends_on:
+      - verify
+
+volumes:
+  verify-cache:

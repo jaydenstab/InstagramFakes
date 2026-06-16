@@ -2,6 +2,8 @@
 
 This server provides a backend probe service to classify Instagram profile HTML responses. The frontend uses results conservatively: only high-confidence **unavailable** (e.g. HTTP 404) reduces displayed following counts; **unknown** stays in the total.
 
+**Docs:** [BACKEND_SETUP.md](../BACKEND_SETUP.md) · [DEPLOY_VERIFY.md](../DEPLOY_VERIFY.md)
+
 ## Setup
 
 1. Install dependencies:

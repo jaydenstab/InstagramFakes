@@ -4,6 +4,9 @@ import express from 'express';
 import cors from 'cors';
 import { createVerifyCache } from './verifyCache.js';
 import { probeInstagramProfile } from './igProbe.js';
+import { mockProfileStatus } from './verifyMock.js';
+
+const USE_MOCK = process.env.VERIFY_MOCK === '1';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -11,11 +14,48 @@ const BATCH_SIZE = 20;
 
 const CONCURRENCY = Math.max(1, Number(process.env.VERIFY_CONCURRENCY) || 4);
 const MAX_FETCH_ATTEMPTS = Math.max(1, Number(process.env.VERIFY_MAX_ATTEMPTS) || 3);
+const DAILY_RATE_LIMIT = Math.max(100, Number(process.env.VERIFY_RATE_LIMIT_DAILY) || 2000);
+const USERNAME_PATTERN = /^[a-zA-Z0-9._]{1,30}$/;
+
+const CORS_ORIGINS = (
+  process.env.CORS_ORIGINS ||
+  'https://jaydenstab.github.io,http://localhost:5173,http://127.0.0.1:5173'
+)
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 const verifyCache = createVerifyCache();
 
-app.use(cors());
-app.use(express.json());
+/** @type {Map<string, { count: number, resetAt: number }>} */
+const ipDailyCounts = new Map();
+
+function checkRateLimit(ip, batchSize) {
+  const now = Date.now();
+  let entry = ipDailyCounts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + 24 * 60 * 60 * 1000 };
+    ipDailyCounts.set(ip, entry);
+  }
+  if (entry.count + batchSize > DAILY_RATE_LIMIT) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  entry.count += batchSize;
+  return { allowed: true };
+}
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || CORS_ORIGINS.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+  }),
+);
+app.use(express.json({ limit: '64kb' }));
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,10 +69,16 @@ async function checkProfileStatus(username) {
   const cacheKey = username.toLowerCase();
   const cached = verifyCache.get(cacheKey);
   if (cached) {
-    return { status: cached.status, reason: cached.reason };
+    // Re-probe legacy generic_title unknowns — now classified as unavailable ghost follows.
+    const staleGenericShell = cached.status === 'unknown' && cached.reason === 'generic_title';
+    if (!staleGenericShell) {
+      return { status: cached.status, reason: cached.reason };
+    }
   }
 
-  const result = await probeInstagramProfile(username, { maxAttempts: MAX_FETCH_ATTEMPTS });
+  const result = USE_MOCK
+    ? mockProfileStatus(username)
+    : await probeInstagramProfile(username, { maxAttempts: MAX_FETCH_ATTEMPTS });
   verifyCache.set(cacheKey, {
     status: result.status,
     reason: result.reason,
@@ -86,8 +132,29 @@ app.post('/verify-usernames', async (req, res) => {
     }
 
     if (usernames.length > BATCH_SIZE) {
-      return res.status(400).json({
+      return res.status(413).json({
         error: `Too many usernames. Maximum ${BATCH_SIZE} per request.`,
+      });
+    }
+
+    for (const username of usernames) {
+      if (typeof username !== 'string' || !USERNAME_PATTERN.test(username)) {
+        return res.status(400).json({
+          error: `Invalid username: ${String(username).slice(0, 32)}`,
+        });
+      }
+    }
+
+    const clientIp =
+      req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const rate = checkRateLimit(clientIp, usernames.length);
+    if (!rate.allowed) {
+      res.set('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        error: 'Rate limit exceeded. Try again later.',
+        retryAfterSec: rate.retryAfterSec,
       });
     }
 
@@ -134,9 +201,23 @@ process.on('beforeExit', () => {
   }
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[Verify Server] Running on http://localhost:${PORT}`);
   console.log(
     `[Verify Server] Batch size: ${BATCH_SIZE}, concurrency: ${CONCURRENCY}, max fetch attempts: ${MAX_FETCH_ATTEMPTS}`,
   );
+  if (process.env.VERIFY_MOCK === '1') {
+    console.log('[Verify Server] VERIFY_MOCK=1 — using fixture responses (no Instagram fetch)');
+  }
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `[Verify Server] Port ${PORT} is already in use. Stop the other process or run: lsof -ti :${PORT} | xargs kill -9`,
+    );
+  } else {
+    console.error('[Verify Server] Failed to start:', err.message);
+  }
+  process.exit(1);
 });

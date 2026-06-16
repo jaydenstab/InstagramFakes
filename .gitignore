@@ -6,3 +6,9 @@ build/
 .vercel
 uploads/
 server/.cache/
+test-results/
+playwright-report/
+Testing/
+
+# Internal planning doc (local only — not published to public repo)
+ROADMAP.md

@@ -23,12 +23,11 @@ describe('classifyProfileResponse', () => {
     expect(result.reason).toBe('profile_unavailable_text');
   });
 
-  it('returns unknown for generic title without username', () => {
+  it('returns unavailable for generic title without profile signals (export ghost follows)', () => {
     const html = '<html><head><title>Instagram</title></head></html>';
     const result = classifyProfileResponse(200, html, 'someuser');
-    expect(result.status).toBe('unknown');
-    expect(result.reason).toBe('generic_title');
-    expect(result.retryable).toBe(true);
+    expect(result.status).toBe('unavailable');
+    expect(result.reason).toBe('empty_profile_shell');
   });
 
   it('returns unavailable for sorry-this-page (common removed-profile page)', () => {

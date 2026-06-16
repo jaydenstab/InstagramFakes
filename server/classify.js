@@ -100,8 +100,9 @@ export function classifyProfileResponse(statusCode, html, username, meta = {}) {
 
   const hasUsernameInTitle = title.toLowerCase().includes(userLower);
   const isGenericTitle = title === 'Instagram' || title.toLowerCase() === 'instagram';
+  // SPA shell with no profile signals — common for deactivated/deleted accounts still in exports.
   if (isGenericTitle && !hasUsernameInTitle) {
-    return { status: 'unknown', reason: 'generic_title', retryable: true };
+    return { status: 'unavailable', reason: 'empty_profile_shell' };
   }
 
   if (hasUsernameInTitle) {

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  integration-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: VERIFY_MOCK=1 npm run verify-server &
+      - run: npx wait-on http://localhost:3001/health -t 15000
+      - run: node scripts/analyze-testing.mjs
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: VERIFY_MOCK=1 node scripts/dev-full.mjs &
+      - run: npx wait-on -t 60000 http://localhost:5173 http://localhost:3001/health
+      - run: npx playwright install chromium --with-deps
+      - run: PLAYWRIGHT_SKIP_WEBSERVER=1 npm run test:e2e
+        env:
+          CI: true

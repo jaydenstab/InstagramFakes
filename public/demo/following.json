@@ -1,0 +1,9 @@
+{
+  "relationships_following": [
+    { "title": "alice_demo", "string_list_data": [] },
+    { "title": "bob_demo", "string_list_data": [] },
+    { "title": "carol_demo", "string_list_data": [] },
+    { "title": "frank_demo", "string_list_data": [] },
+    { "title": "grace_demo", "string_list_data": [] }
+  ]
+}

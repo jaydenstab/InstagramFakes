@@ -1,11 +1,58 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   annotateUsersWithStatus,
   computeValidationSummary,
   mergeVerificationResults,
   filterUnavailableFollowing,
+  formatVerifyNetworkError,
+  getVerifyHealthUrl,
+  verifyUsernames,
 } from './verifyInactive.js';
 import { computeNotFollowingBack } from './igData.js';
+
+describe('formatVerifyNetworkError', () => {
+  const api = 'http://localhost:3001/verify-usernames';
+
+  it('returns null for unrelated errors', () => {
+    expect(formatVerifyNetworkError(new Error('HTTP 500: boom'), api)).toBeNull();
+  });
+
+  it('explains mixed content when page is https and API is http', () => {
+    const orig = window.location;
+    delete window.location;
+    window.location = new URL('https://example.github.io/InstagramChecker/');
+    try {
+      const out = formatVerifyNetworkError(new Error('Failed to fetch'), api);
+      expect(out).toContain('HTTPS');
+      expect(out).toContain('mixed content');
+    } finally {
+      window.location = orig;
+    }
+  });
+
+  it('explains unreachable server for http page and Failed to fetch', () => {
+    const orig = window.location;
+    delete window.location;
+    window.location = new URL('http://127.0.0.1:5173/');
+    try {
+      const out = formatVerifyNetworkError(new Error('Failed to fetch'), api);
+      expect(out).toContain(api);
+      expect(out).toContain('Cannot reach');
+    } finally {
+      window.location = orig;
+    }
+  });
+
+  it('matches Load failed (Safari)', () => {
+    expect(formatVerifyNetworkError(new Error('Load failed'), api)).toContain('Cannot reach');
+  });
+
+  it('explains same-origin dev path when API URL is relative', () => {
+    const out = formatVerifyNetworkError(new Error('Failed to fetch'), '/verify-usernames');
+    expect(out).toContain('/verify-usernames');
+    expect(out).toContain('Vite proxies');
+  });
+});
 
 describe('mergeVerificationResults', () => {
   it('never replaces non-unknown with unknown', () => {
@@ -154,6 +201,35 @@ describe('annotateUsersWithStatus', () => {
   });
 });
 
+describe('getVerifyHealthUrl', () => {
+  it('derives /health from same-origin verify path', () => {
+    expect(getVerifyHealthUrl()).toMatch(/\/health$/);
+  });
+});
+
+describe('verifyUsernames early exit', () => {
+  it('stops when adjusted count matches instagram count', async () => {
+    const fetchMock = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const results = {};
+      for (const u of body.usernames) {
+        results[u] = u === 'ghost' ? { status: 'unavailable', reason: 'empty_profile_shell' } : { status: 'active' };
+      }
+      return { ok: true, json: async () => results };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const merged = await verifyUsernames(['ghost', 'a', 'b', 'c'], undefined, {
+      stopWhenAdjustedMatches: { exportCount: 4, instagramCount: 3 },
+    });
+
+    expect(merged.ghost.status).toBe('unavailable');
+    expect(fetchMock.mock.calls.length).toBe(1);
+
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('computeValidationSummary with missing usernames', () => {
   it('counts missing keys as unknown with missing_from_response', () => {
     const users = [{ value: 'a' }, { value: 'b' }, { value: 'c' }];
@@ -168,5 +244,40 @@ describe('computeValidationSummary with missing usernames', () => {
         { username: 'c', reason: 'missing_from_response' },
       ])
     );
+  });
+});
+
+describe('verifyUsernames rate limit', () => {
+  it('retries once on HTTP 429 using Retry-After', async () => {
+    vi.useFakeTimers();
+    let callCount = 0;
+    const fetchMock = vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return {
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: { get: (name) => (name === 'Retry-After' ? '1' : null) },
+          json: async () => ({}),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ alice: { status: 'active' } }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = verifyUsernames(['alice']);
+    await vi.advanceTimersByTimeAsync(1000);
+    const merged = await promise;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(merged.alice.status).toBe('active');
+
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 });

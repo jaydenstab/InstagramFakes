@@ -1,0 +1,14 @@
+{
+  "description": "Expected unavailable (ghost) usernames from test/following.json when aligned to Instagram count 392",
+  "exportFollowingCount": 399,
+  "instagramFollowingCount": 392,
+  "unavailableUsernames": [
+    "laylayhh.h",
+    "grchive4art",
+    "jzheng8",
+    "ethan.wu9",
+    "laurentannnn_",
+    "lqy_0.6",
+    "raymondzhangg"
+  ]
+}
