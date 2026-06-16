@@ -20,19 +20,19 @@ describe('AppShell footer', () => {
 
     expect(screen.getByRole('link', { name: 'Backend setup' })).toHaveAttribute(
       'href',
-      'https://github.com/jaydenstab/InstagramChecker/blob/main/BACKEND_SETUP.md',
+      'https://github.com/jaydenstab/InstagramFakes/blob/main/BACKEND_SETUP.md',
     );
     expect(screen.getByRole('link', { name: 'README' })).toHaveAttribute(
       'href',
-      'https://github.com/jaydenstab/InstagramChecker/blob/main/README.md',
+      'https://github.com/jaydenstab/InstagramFakes/blob/main/README.md',
     );
     expect(screen.getByRole('link', { name: 'Architecture' })).toHaveAttribute(
       'href',
-      'https://github.com/jaydenstab/InstagramChecker/blob/main/ARCHITECTURE.md',
+      'https://github.com/jaydenstab/InstagramFakes/blob/main/ARCHITECTURE.md',
     );
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
-      'https://github.com/jaydenstab/InstagramChecker',
+      'https://github.com/jaydenstab/InstagramFakes',
     );
   });
 });

@@ -59,17 +59,17 @@ export function AppShell({ children, showReset, onReset, shellMode = 'export' })
             },
             {
               label: 'README',
-              href: 'https://github.com/jaydenstab/InstagramChecker/blob/main/README.md',
+              href: 'https://github.com/jaydenstab/InstagramFakes/blob/main/README.md',
             },
             {
               label: 'Backend setup',
-              href: 'https://github.com/jaydenstab/InstagramChecker/blob/main/BACKEND_SETUP.md',
+              href: 'https://github.com/jaydenstab/InstagramFakes/blob/main/BACKEND_SETUP.md',
             },
             {
               label: 'Architecture',
-              href: 'https://github.com/jaydenstab/InstagramChecker/blob/main/ARCHITECTURE.md',
+              href: 'https://github.com/jaydenstab/InstagramFakes/blob/main/ARCHITECTURE.md',
             },
-            { label: 'GitHub', href: 'https://github.com/jaydenstab/InstagramChecker' },
+            { label: 'GitHub', href: 'https://github.com/jaydenstab/InstagramFakes' },
           ].map((link) => (
             <a
               key={link.label}

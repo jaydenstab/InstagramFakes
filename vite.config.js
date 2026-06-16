@@ -17,7 +17,7 @@ export default defineConfig(({ command, mode }) => {
       env.VITE_ENABLE_LIVE_COLLECT ?? liveCollectDefault,
     ),
   },
-  base: command === 'build' ? '/InstagramChecker/' : '/',
+  base: command === 'build' ? '/InstagramFakes/' : '/',
   build: {
     outDir: 'build',
     emptyOutDir: true,

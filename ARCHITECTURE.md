@@ -76,7 +76,7 @@ See [README.md](README.md) and [BACKEND_SETUP.md](BACKEND_SETUP.md) for commands
 
 | Surface | Notes |
 |---------|--------|
-| GitHub Pages | `npm run build` / `deploy`, base `/InstagramChecker/`; optional [DEPLOY_VERIFY.md](DEPLOY_VERIFY.md) |
+| GitHub Pages | `npm run build` / `deploy`, base `/InstagramFakes/`; optional [DEPLOY_VERIFY.md](DEPLOY_VERIFY.md) |
 | Local full stack | `npm run dev:live` |
 | Desktop (target) | [DESKTOP_BUILD.md](DESKTOP_BUILD.md) |
 

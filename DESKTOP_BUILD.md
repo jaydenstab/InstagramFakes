@@ -64,7 +64,7 @@ On quit: both child processes are terminated.
 
 | Setting | Web (GitHub Pages) | Desktop (Tauri) |
 |---------|-------------------|-----------------|
-| `base` | `/InstagramChecker/` | `/` |
+| `base` | `/InstagramFakes/` | `/` |
 | `VITE_ENABLE_LIVE_COLLECT` | `0` | `1` |
 | Verify URL | Hosted or skipped | `http://localhost:3001/verify-usernames` |
 | Collect URL | N/A | `http://127.0.0.1:3002/collect` |

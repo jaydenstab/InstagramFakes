@@ -8,7 +8,7 @@ Host the verify server so **GitHub Pages** users get HTTPS count alignment witho
 
 ## Architecture
 
-- **Static UI**: GitHub Pages at `https://jaydenstab.github.io/InstagramChecker/`
+- **Static UI**: GitHub Pages at `https://jaydenstab.github.io/InstagramFakes/`
 - **Verify API**: Cloud Run / Fly.io container running `server/verify.js`
 - **Build-time URL**: `VITE_VERIFY_API_URL=https://your-api.example.com/verify-usernames`
 

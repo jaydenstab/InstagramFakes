@@ -2,7 +2,7 @@
   "name": "instagramchecker",
   "version": "1.0.0",
   "description": "Compare Instagram data exports in the browser to see who does not follow you back.",
-  "homepage": "https://jaydenstab.github.io/InstagramChecker",
+  "homepage": "https://jaydenstab.github.io/InstagramFakes",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
@@ -46,10 +46,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jaydenstab/InstagramChecker.git"
+    "url": "git+https://github.com/jaydenstab/InstagramFakes.git"
   },
   "bugs": {
-    "url": "https://github.com/jaydenstab/InstagramChecker/issues"
+    "url": "https://github.com/jaydenstab/InstagramFakes/issues"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",

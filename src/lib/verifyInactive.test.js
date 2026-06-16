@@ -20,7 +20,7 @@ describe('formatVerifyNetworkError', () => {
   it('explains mixed content when page is https and API is http', () => {
     const orig = window.location;
     delete window.location;
-    window.location = new URL('https://example.github.io/InstagramChecker/');
+    window.location = new URL('https://example.github.io/InstagramFakes/');
     try {
       const out = formatVerifyNetworkError(new Error('Failed to fetch'), api);
       expect(out).toContain('HTTPS');
