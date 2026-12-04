@@ -11,8 +11,15 @@ import {
   isLoggedIn,
   shutdownBrowser,
   setActiveOperation,
-  forceShutdownBrowser,
+  exportStorageState,
+  syncStorageStateIfLoggedIn,
 } from './sessionManager.js';
+import { hasValidStorageSession } from './cookieStore.js';
+import {
+  collectViaApi,
+  shouldUseApiFirst,
+  shouldFallbackToPlaywright,
+} from './igApiClient.js';
 import {
   parseFriendshipResponse,
   parseUsernamesFromHrefs,
@@ -136,6 +143,102 @@ async function collectList(page, username, listType, onProgress, isCancelled = (
   return result;
 }
 
+function finishJob(jobStore, jobId, started, followers, following, partial = false, method = 'api') {
+  const durationMs = Date.now() - started;
+  jobStore.update(jobId, {
+    phase: 'done',
+    result: {
+      followers,
+      following,
+      collectedAt: new Date().toISOString(),
+      stats: {
+        durationMs,
+        followersFetched: followers.length,
+        followingFetched: following.length,
+        partial,
+        method,
+      },
+    },
+    partial,
+  });
+}
+
+async function runApiCollect(jobStore, jobId, lists, started) {
+  const job = jobStore.get(jobId);
+  const isCancelled = () => {
+    const j = jobStore.get(jobId);
+    return j?.phase === 'error' && j?.error?.code === 'cancelled';
+  };
+
+  jobStore.update(jobId, { phase: 'collecting_followers' });
+
+  const { followers, following } = await collectViaApi(lists, {
+    onFollowersProgress: (count) => {
+      jobStore.update(jobId, { progress: { ...job.progress, followers: count } });
+    },
+    onFollowingProgress: (count) => {
+      jobStore.update(jobId, {
+        progress: { ...jobStore.get(jobId).progress, following: count },
+      });
+    },
+    isCancelled,
+  });
+
+  const durationMs = Date.now() - started;
+  const partial = durationMs >= COLLECT_MAX_RUNTIME_MS - 1000;
+  finishJob(jobStore, jobId, started, followers, following, partial, 'api');
+}
+
+async function runPlaywrightCollect(jobStore, jobId, lists, started) {
+  const job = jobStore.get(jobId);
+  const context = await launchPersistentContext({ headless: false, forceNew: false });
+  const page = context.pages()[0] || (await context.newPage());
+
+  const loggedIn = await isLoggedIn(page);
+  if (!loggedIn) {
+    jobStore.update(jobId, {
+      phase: 'error',
+      error: { code: 'not_logged_in', message: 'Not logged in. Use Log in to Instagram first.' },
+    });
+    return;
+  }
+
+  await exportStorageState();
+
+  const username = await resolveOwnUsername(page);
+  let followers = [];
+  let following = [];
+
+  const isCancelled = () => {
+    const j = jobStore.get(jobId);
+    return j?.phase === 'error' && j?.error?.code === 'cancelled';
+  };
+
+  if (lists === 'both' || lists === 'followers') {
+    jobStore.update(jobId, { phase: 'collecting_followers' });
+    followers = await collectList(page, username, 'followers', (count) => {
+      jobStore.update(jobId, { progress: { ...job.progress, followers: count } });
+    }, isCancelled);
+  }
+
+  if (isCancelled()) {
+    throw Object.assign(new Error('Job cancelled'), { code: 'cancelled' });
+  }
+
+  if (lists === 'both' || lists === 'following') {
+    jobStore.update(jobId, { phase: 'collecting_following' });
+    following = await collectList(page, username, 'following', (count) => {
+      jobStore.update(jobId, {
+        progress: { ...jobStore.get(jobId).progress, following: count },
+      });
+    }, isCancelled);
+  }
+
+  const durationMs = Date.now() - started;
+  const partial = durationMs >= COLLECT_MAX_RUNTIME_MS - 1000;
+  finishJob(jobStore, jobId, started, followers, following, partial, 'playwright');
+}
+
 /**
  * Run a collection job.
  * @param {object} jobStore
@@ -147,72 +250,30 @@ export async function runCollectJob(jobStore, jobId, lists = 'both') {
   if (!job) return;
 
   const started = Date.now();
+  setActiveOperation('collect');
   jobStore.update(jobId, { phase: 'login_check' });
 
+  let usedPlaywright = false;
+
   try {
-    const context = await launchPersistentContext();
-    const page = context.pages()[0] || (await context.newPage());
-
-    const loggedIn = await isLoggedIn(page);
-    if (!loggedIn) {
-      jobStore.update(jobId, {
-        phase: 'error',
-        error: { code: 'not_logged_in', message: 'Not logged in. Use Log in to Instagram first.' },
-      });
-      jobStore.clearActive();
-      return;
+    if (!hasValidStorageSession()) {
+      await syncStorageStateIfLoggedIn();
     }
 
-    const username = await resolveOwnUsername(page);
-    let followers = [];
-    let following = [];
-
-    const isCancelled = () => {
-      const j = jobStore.get(jobId);
-      return j?.phase === 'error' && j?.error?.code === 'cancelled';
-    };
-
-    if (lists === 'both' || lists === 'followers') {
-      jobStore.update(jobId, { phase: 'collecting_followers' });
-      followers = await collectList(page, username, 'followers', (count) => {
-        jobStore.update(jobId, { progress: { ...job.progress, followers: count } });
-      }, isCancelled);
+    if (shouldUseApiFirst() && hasValidStorageSession()) {
+      try {
+        await runApiCollect(jobStore, jobId, lists, started);
+        return;
+      } catch (err) {
+        if (!shouldFallbackToPlaywright(err)) {
+          throw err;
+        }
+        console.warn('[Collect] API collect failed, falling back to Playwright:', err.message);
+      }
     }
 
-    if (isCancelled()) {
-      throw Object.assign(new Error('Job cancelled'), { code: 'cancelled' });
-    }
-
-    if (lists === 'both' || lists === 'following') {
-      jobStore.update(jobId, { phase: 'collecting_following' });
-      following = await collectList(page, username, 'following', (count) => {
-        jobStore.update(jobId, {
-          progress: {
-            ...jobStore.get(jobId).progress,
-            following: count,
-          },
-        });
-      }, isCancelled);
-    }
-
-    const durationMs = Date.now() - started;
-    const partial = durationMs >= COLLECT_MAX_RUNTIME_MS - 1000;
-
-    jobStore.update(jobId, {
-      phase: 'done',
-      result: {
-        followers,
-        following,
-        collectedAt: new Date().toISOString(),
-        stats: {
-          durationMs,
-          followersFetched: followers.length,
-          followingFetched: following.length,
-          partial,
-        },
-      },
-      partial,
-    });
+    usedPlaywright = true;
+    await runPlaywrightCollect(jobStore, jobId, lists, started);
   } catch (err) {
     jobStore.update(jobId, {
       phase: 'error',
@@ -223,18 +284,9 @@ export async function runCollectJob(jobStore, jobId, lists = 'both') {
     });
   } finally {
     jobStore.clearActive();
-    await shutdownBrowser();
-  }
-}
-
-export async function checkSessionLoggedIn() {
-  try {
-    const context = await launchPersistentContext();
-    const page = context.pages()[0] || (await context.newPage());
-    return await isLoggedIn(page);
-  } catch {
-    return false;
-  } finally {
-    await shutdownBrowser();
+    setActiveOperation('none');
+    if (usedPlaywright) {
+      await shutdownBrowser();
+    }
   }
 }

@@ -7,8 +7,15 @@ import {
   COLLECT_SESSION_DIR,
 } from './constants.js';
 import { createJobStore } from './jobStore.js';
-import { runCollectJob, checkSessionLoggedIn } from './collector.js';
-import { openLoginPage, closeSession, getSessionDir, shutdownBrowser } from './sessionManager.js';
+import { runCollectJob } from './collector.js';
+import {
+  openLoginPage,
+  closeSession,
+  getSessionDir,
+  shutdownBrowser,
+  checkSessionLoggedIn,
+  syncStorageStateIfLoggedIn,
+} from './sessionManager.js';
 
 const app = express();
 const jobStore = createJobStore();
@@ -51,6 +58,16 @@ app.post('/collect/login', async (req, res) => {
   try {
     await openLoginPage();
     res.json({ ok: true, message: 'Browser opened. Log in to Instagram, then return here.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/collect/sync-session', async (req, res) => {
+  try {
+    const saved = await syncStorageStateIfLoggedIn();
+    const loggedIn = saved || (await checkSessionLoggedIn());
+    res.json({ ok: true, loggedIn, saved });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

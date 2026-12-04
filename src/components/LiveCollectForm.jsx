@@ -24,7 +24,7 @@ import { useStickyBar, useToast } from '../hooks/useToast.jsx';
 import { buildIgCompareHint } from '../lib/igCountHint.js';
 import { WatcherPanel } from './WatcherPanel.jsx';
 
-const LOGIN_POLL_MS = 2000;
+const LOGIN_POLL_MS = 5000;
 const LOGIN_POLL_MAX_MS = 3 * 60 * 1000;
 const DEV_LIVE_CMD = 'npm run dev:live';
 

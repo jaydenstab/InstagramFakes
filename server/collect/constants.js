@@ -10,7 +10,14 @@ export const COLLECT_MAX_RUNTIME_MS = Number(process.env.COLLECT_MAX_RUNTIME_MS)
 export const COLLECT_DOM_FALLBACK = process.env.COLLECT_DOM_FALLBACK === '1';
 export const COLLECT_API_TOKEN = process.env.COLLECT_API_TOKEN || '';
 export const COLLECT_STALE_SCROLLS = Number(process.env.COLLECT_STALE_SCROLLS) || 5;
+export const COLLECT_API_FIRST = process.env.COLLECT_API_FIRST !== '0';
+export const COLLECT_PLAYWRIGHT_ONLY = process.env.COLLECT_PLAYWRIGHT_ONLY === '1';
 export const INSTAGRAM_ORIGIN = 'https://www.instagram.com';
+export const STORAGE_STATE_PATH =
+  process.env.STORAGE_STATE_PATH || path.join(COLLECT_SESSION_DIR, 'storage-state.json');
+
+/** Instagram web app id (public, used by browser clients). */
+export const IG_WEB_APP_ID = '936619743392459';
 
 export const SELECTORS = {
   followersLink: 'a[href*="/followers/"]',

@@ -1,6 +1,11 @@
 import fs from 'fs';
 import { chromium } from 'playwright';
 import { COLLECT_SESSION_DIR, INSTAGRAM_ORIGIN } from './constants.js';
+import {
+  hasValidStorageSession,
+  exportStorageStateFromContext,
+  deleteStorageState,
+} from './cookieStore.js';
 
 let browser = null;
 let context = null;
@@ -24,29 +29,43 @@ export async function ensureSessionDir() {
   fs.mkdirSync(COLLECT_SESSION_DIR, { recursive: true });
 }
 
-export async function getContext() {
-  await ensureSessionDir();
-  if (!browser) {
-    browser = await chromium.launch({
-      headless: false,
-      args: ['--disable-blink-features=AutomationControlled'],
-    });
+export async function exportStorageState() {
+  if (!context) return false;
+  return exportStorageStateFromContext(context);
+}
+
+/**
+ * If login browser is open and session cookies exist, persist storage-state.json.
+ * @returns {Promise<boolean>}
+ */
+export async function syncStorageStateIfLoggedIn() {
+  if (!context) return false;
+  try {
+    const page = context.pages()[0] || (await context.newPage());
+    const cookies = await page.context().cookies(INSTAGRAM_ORIGIN);
+    if (!cookies.some((c) => c.name === 'sessionid' && c.value)) return false;
+    return exportStorageStateFromContext(context);
+  } catch {
+    return false;
   }
-  if (!context) {
-    context = await browser.newContext({
-      userDataDir: undefined,
-      storageState: undefined,
-      viewport: { width: 1280, height: 900 },
-    });
-  }
-  return context;
 }
 
 /**
  * Launch persistent context for login (cookies saved to disk).
+ * @param {{ headless?: boolean, forceNew?: boolean }} [options]
  */
-export async function launchPersistentContext() {
+export async function launchPersistentContext(options = {}) {
+  const { headless = false, forceNew = false } = options;
   await ensureSessionDir();
+
+  if (!forceNew && context && (activeOperation === 'login' || activeOperation === 'collect')) {
+    return context;
+  }
+
+  if (!forceNew && context) {
+    return context;
+  }
+
   if (context) {
     await context.close().catch(() => {});
     context = null;
@@ -55,8 +74,9 @@ export async function launchPersistentContext() {
     await browser.close().catch(() => {});
     browser = null;
   }
+
   context = await chromium.launchPersistentContext(COLLECT_SESSION_DIR, {
-    headless: false,
+    headless,
     viewport: { width: 1280, height: 900 },
     args: ['--disable-blink-features=AutomationControlled'],
   });
@@ -95,15 +115,23 @@ export async function isLoggedIn(page) {
 }
 
 /**
- * Lightweight session check: reuse live context, or headless probe without disrupting login/collect.
+ * Lightweight session check without visible browser when possible.
  * @returns {Promise<boolean>}
  */
 export async function checkSessionLoggedIn() {
+  if (hasValidStorageSession()) {
+    return true;
+  }
+
   if (context && activeOperation !== 'none') {
     try {
       const page = context.pages()[0] || (await context.newPage());
       const cookies = await page.context().cookies(INSTAGRAM_ORIGIN);
-      return cookies.some((c) => c.name === 'sessionid' && c.value);
+      const loggedIn = cookies.some((c) => c.name === 'sessionid' && c.value);
+      if (loggedIn && activeOperation === 'login') {
+        await syncStorageStateIfLoggedIn();
+      }
+      return loggedIn;
     } catch {
       return false;
     }
@@ -112,13 +140,13 @@ export async function checkSessionLoggedIn() {
   if (context) {
     try {
       const page = context.pages()[0] || (await context.newPage());
-      return await isLoggedIn(page);
+      const loggedIn = await isLoggedIn(page);
+      if (loggedIn) {
+        await exportStorageStateFromContext(context);
+      }
+      return loggedIn;
     } catch {
       return false;
-    } finally {
-      if (activeOperation === 'none') {
-        await shutdownBrowser();
-      }
     }
   }
 
@@ -139,6 +167,7 @@ export async function checkSessionLoggedIn() {
           await page.waitForTimeout(1500);
         }
         if (page.url().includes('/accounts/login')) return false;
+        await exportStorageStateFromContext(probe);
         return true;
       }
       return false;
@@ -152,7 +181,7 @@ export async function checkSessionLoggedIn() {
 
 export async function openLoginPage() {
   setActiveOperation('login');
-  const ctx = await launchPersistentContext();
+  const ctx = await launchPersistentContext({ headless: false });
   const page = ctx.pages()[0] || (await ctx.newPage());
   await page.goto(`${INSTAGRAM_ORIGIN}/accounts/login/`, { waitUntil: 'domcontentloaded' });
   return page;
@@ -168,6 +197,7 @@ export async function closeSession() {
     await browser.close().catch(() => {});
     browser = null;
   }
+  deleteStorageState();
   if (fs.existsSync(COLLECT_SESSION_DIR)) {
     fs.rmSync(COLLECT_SESSION_DIR, { recursive: true, force: true });
   }

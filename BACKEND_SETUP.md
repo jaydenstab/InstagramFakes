@@ -39,7 +39,9 @@ Add `-- --open` to `dev:full` or `dev:live` to open the browser automatically.
 | `npm run dev:live` | Local | Local | — (manual compare only) |
 | [Docker Compose](DEPLOY_DOCKER.md) | Container | — | — |
 | [GitHub Pages](DEPLOY_VERIFY.md) | Optional hosted | — | — |
-| [Tauri desktop](DESKTOP_BUILD.md) (target) | Sidecar | Sidecar | Planned |
+| [Tauri desktop](DESKTOP_BUILD.md) | Sidecar | Sidecar (HTTP API after login) | Watcher |
+
+**Collect note:** Health checks and routine collects use saved session cookies (`storage-state.json`); Chromium opens only for initial login (or Playwright fallback). Desktop watcher collects do not flash a browser on each poll.
 
 ### Production (GitHub Pages + hosted verify)
 
